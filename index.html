@@ -165,16 +165,32 @@ html,body{
  z-index:99999;
  text-align:center;
  box-sizing:border-box;
+ max-height:88vh;
+ overflow-y:auto;
+ overscroll-behavior:contain;
+ -webkit-overflow-scrolling:touch;
+ touch-action:pan-y;
 }
 
 #keyTime{
  font-size:8vw;
- margin:10px auto;
+ margin:10px auto 0;
  letter-spacing:3px;
  background:#222;
  border-radius:12px;
  padding:8px 0;
  width:90%;
+ direction:ltr;
+}
+
+/* وحدات العرض تحت الأرقام */
+#keyLabels{
+ display:flex;
+ justify-content:space-around;
+ width:90%;
+ margin:4px auto 10px;
+ font-size:2.6vw;
+ color:#8a8a8a;
 }
 
 .keypad{
@@ -224,6 +240,65 @@ html,body{
 #exitSettings{
  background:#333;
  color:white;
+}
+
+/* الوضع الأفقي: تصغير اللوحة عشان تبان كاملة من غير تمرير */
+@media(orientation:landscape){
+
+ .panel{
+  top:5%;
+  max-height:90vh;
+  width:70%;
+  max-width:560px;
+  padding:8px 12px;
+ }
+
+ .panel h3{
+  font-size:3.2vh;
+  margin:0 0 4px;
+ }
+
+ #keyTime{
+  font-size:6vh;
+  margin:4px auto 0;
+  padding:4px 0;
+  width:70%;
+  max-width:320px;
+  letter-spacing:2px;
+ }
+
+ #keyLabels{
+  width:70%;
+  max-width:320px;
+  margin:2px auto 6px;
+  font-size:2.2vh;
+ }
+
+ .keypad{
+  width:70%;
+  max-width:320px;
+  gap:4px;
+ }
+
+ .key{
+  font-size:5vh;
+  padding:5px 0;
+  border-radius:8px;
+ }
+
+ .key.special{
+  font-size:3.4vh;
+ }
+
+ .panel button{
+  font-size:3.2vh;
+  padding:4px 12px;
+ }
+
+ .settingsActions{
+  margin-top:6px;
+  gap:8px;
+ }
 }
 </style>
 </head>
@@ -283,6 +358,8 @@ html,body{
 
 <div id="keyTime">00:00:00</div>
 
+<div id="keyLabels"><span>ساعة</span><span>دقيقة</span><span>ثانية</span></div>
+
 <div class="keypad">
 
 <button class="key" onclick="keyPress('1')">1</button>
@@ -328,6 +405,10 @@ let paused=false;
 let firstDone=false;
 let hiddenTime=false;
 
+/* الوقت الحقيقي: بنسجّل بداية التشغيل ونحسب من الساعة */
+let baseSec=0;
+let runStart=Date.now();
+
 const time=document.getElementById("time");
 const msg=document.getElementById("message");
 const voice=document.getElementById("voice");
@@ -357,6 +438,7 @@ keepScreenOn();
 document.addEventListener("visibilitychange",()=>{
  if(document.visibilityState==="visible"){
   keepScreenOn();
+  tick();
  }
 });
 
@@ -607,13 +689,32 @@ document.body.addEventListener("click",()=>{
 
 },{once:true});
 
-/* العداد */
+/* العداد: بيقرأ الساعة الحقيقية بدل ما يزوّد 1 كل ثانية */
 
-setInterval(()=>{
+function elapsedSec(){
 
- if(paused)return;
+ if(runStart===null)return baseSec;
 
- sec++;
+ return baseSec+Math.floor((Date.now()-runStart)/1000);
+}
+
+function setElapsed(value){
+
+ baseSec=value;
+ sec=value;
+
+ if(runStart!==null)runStart=Date.now();
+}
+
+function tick(){
+
+ if(paused || runStart===null)return;
+
+ const now=elapsedSec();
+
+ if(now===sec)return;
+
+ sec=now;
 
  updateTimeDisplay();
  fitTime();
@@ -631,7 +732,9 @@ setInterval(()=>{
 
  }
 
-},1000);
+}
+
+setInterval(tick,250);
 
 /* الرسائل */
 
@@ -661,6 +764,17 @@ pause.onclick=(e)=>{
 
  paused=!paused;
 
+ if(paused){
+
+  baseSec=elapsedSec();
+  runStart=null;
+
+ }else{
+
+  runStart=Date.now();
+
+ }
+
  pause.textContent=paused ? "▶️" : "⏸️";
 
 };
@@ -669,7 +783,7 @@ pause.onclick=(e)=>{
 
 function restart(){
 
- sec=0;
+ setElapsed(0);
  firstDone=false;
 
  updateTimeDisplay();
@@ -696,11 +810,12 @@ function exitSettings(){
 
 function updateKeyTime(){
 
- let v=enteredTime;
+ /* الأرقام بتدخل من اليمين: 5 = 5 ثواني، 500 = 5 دقايق */
+ let v=enteredTime.padStart(6,"0");
 
- let h=v.substring(0,2).padStart(2,"0");
- let m=v.substring(2,4).padStart(2,"0");
- let s=v.substring(4,6).padStart(2,"0");
+ let h=v.substring(0,2);
+ let m=v.substring(2,4);
+ let s=v.substring(4,6);
 
  keyTime.textContent=h+":"+m+":"+s;
 }
@@ -753,7 +868,7 @@ function applyEdit(){
   return;
  }
 
- sec=(h*3600)+(m*60)+s;
+ setElapsed((h*3600)+(m*60)+s);
 
  firstDone=false;
 
